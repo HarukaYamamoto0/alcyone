@@ -3,6 +3,7 @@ import { Events, MessageFlags } from 'discord.js';
 import type { BaseBotEvent } from '../interfaces/BaseBotEvent';
 import type AlcyoneClient from '../core/Client';
 import safeReply from '../utils/safeReply';
+import { redis } from '../redis/redis';
 
 class InteractionCreateEvent implements BaseBotEvent<'interactionCreate'> {
   public eventType = Events.InteractionCreate as const;
@@ -11,9 +12,26 @@ class InteractionCreateEvent implements BaseBotEvent<'interactionCreate'> {
   async execute(client: AlcyoneClient, interaction: Interaction) {
     try {
       if (interaction.isChatInputCommand()) {
+        const payload = {
+          type: 'DISCORD_INTERACTION',
+          payload: {
+            interactionId: interaction.id,
+            interactionToken: interaction.token,
+            applicationId: interaction.applicationId,
+            commandName: interaction.commandName,
+            options: interaction.options.data,
+            userId: interaction.user.id,
+            commandType: 'SLASH_COMMAND',
+            guildId: interaction.guildId,
+            channelId: interaction.channelId,
+            timestamp: Date.now(),
+          },
+        };
+
+        await redis.lpush('discord:interactions', JSON.stringify(payload));
         const record = client.commands.slash.get(interaction.commandName);
         if (!record) return this.warnMissing(interaction.commandName);
-        return await record.instance.execute(interaction);
+        return await interaction.reply('a');
       }
 
       if (interaction.isUserContextMenuCommand()) {
